@@ -4,11 +4,11 @@
 #
 # Inputs (env): EVENT_NAME, BEFORE_SHA, HEAD_SHA
 #
-# Deploy when any commit in the push (BEFORE_SHA..HEAD_SHA) has a subject
-# starting with "release:", "fix:" or "fix(scope):", unless any commit in the
-# push contains "[skip deploy]". Scanning the whole push, not only the head,
-# keeps a --no-ff merge commit from hiding the release commit under it.
-# Manual runs always deploy.
+# Every push to main deploys (the workflow's path filter already ignores docs-only pushes), unless any
+# commit in the push (BEFORE_SHA..HEAD_SHA) contains "[skip deploy]" or every commit in the push is
+# a `chore` commit (e.g. `chore: ...` or `chore(scope): ...`). Version bumps use `release:` so they
+# trigger a deploy. Scanning the whole push, not only the head, keeps a --no-ff merge commit from
+# hiding the marker. Manual runs always deploy.
 set -euo pipefail
 
 EVENT_NAME="${EVENT_NAME:?EVENT_NAME is required}"
@@ -30,16 +30,16 @@ else
   range=(-1 "$HEAD_SHA")
 fi
 
-subjects="$(git log --format=%s "${range[@]}")"
 messages="$(git log --format=%B "${range[@]}")"
+subjects="$(git log --format=%s "${range[@]}")"
 
 if grep -qiF '[skip deploy]' <<<"$messages"; then
   echo "Skipping deploy: a commit in this push contains [skip deploy]" >&2
   echo "skip_deploy=true"
-elif matches="$(grep -E '^(release:|fix(\([^)]*\))?:)' <<<"$subjects")"; then
-  echo "Deploying: found \"${matches%%$'\n'*}\" in this push" >&2
-  echo "skip_deploy=false"
-else
-  echo "Skipping deploy: no commit subject starts with release:, fix:, or fix(...):" >&2
+elif [ -n "$subjects" ] && ! grep -qvE '^chore(\([^)]*\))?!?:' <<<"$subjects"; then
+  echo "Skipping deploy: all commits in this push are chore commits" >&2
   echo "skip_deploy=true"
+else
+  echo "Deploying: push to main" >&2
+  echo "skip_deploy=false"
 fi
