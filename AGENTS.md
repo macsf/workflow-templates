@@ -26,6 +26,9 @@ Do not add a PM2 / DigitalOcean tarball deploy. That path is retired.
 - Traefik uses host networking; publish app ports on `127.0.0.1` only.
 - Secrets live in GitHub environment `deploy`, injected via `environment-variables`.
 - Compose for Hostinger **pulls** `APP_IMAGE`. Do not put a `build:` key in that file.
+- Deploy gate (`scripts/deploy-gate.sh`): push to `main` deploys unless all commits are `chore` or any contains `[skip deploy]`. Version bumps use `release:`.
+- Pin first-party actions (`actions/*`, `pnpm/action-setup`) to commit SHAs with a `# vN` comment.
+- CI tiers with a database run a throwaway `postgres:18` service and check `prisma migrate deploy` applies twice (second run: nothing pending).
 
 ## Dokploy / Coolify requirements
 

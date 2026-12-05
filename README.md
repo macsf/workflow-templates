@@ -40,7 +40,7 @@ GitHub Actions builds and pushes `ghcr.io/<owner>/<repo>:<sha>` (and `:latest`),
 - Compose **pulls** the GHCR image (`APP_IMAGE`). No `build:` key (Hostinger does not build).
 - Publish the app on `127.0.0.1` only. Traefik on the VPS uses host networking and reads Docker labels.
 - GitHub environment: `deploy`.
-- Push to `main` deploys only when a commit subject in the push starts with `release:` or `fix:` (including `fix(scope):`). `workflow_dispatch` always deploys. `[skip deploy]` in any commit message of the push skips it.
+- Push to `main` deploys (after the path filter and CI) unless every commit in the push is a `chore` commit or any commit message contains `[skip deploy]`. `workflow_dispatch` always deploys.
 - Hostinger `project-name` must be at least 3 characters (use the repo name).
 
 ### Dokploy / Coolify / generic Compose (`docker-compose`)
@@ -78,7 +78,16 @@ Branch off `main` (`feat/...`, `fix/...`, `chore/...`). Do not commit to `main` 
 feat:, fix:, hotfix:, chore:, refactor:, docs:, test:, perf:, style:, release:
 ```
 
-Hostinger deploys only for `release:` and `fix:` / `fix(scope):` subjects. `workflow_dispatch` always deploys.
+Hostinger deploys on any push to `main` that has at least one non-`chore` commit (`feat`, `fix`, `release`, ...). `chore:` pushes and `[skip deploy]` skip it. `workflow_dispatch` always deploys.
+
+### Version bumping
+
+Versions live in `package.json` and are bumped by hand (no `semantic-release`).
+
+- One bump commit per deploy, subject `release: vX.Y.Z`, touching only the version field.
+- Make it on `main` right after merging the feature branch and right before `git push`, so one push triggers one deploy.
+- Use `release:`, not `chore:`: `chore:` is skipped by the deploy gate.
+- Semver: `feat` is minor, `fix` is patch, breaking change is major.
 
 ## Dependabot
 

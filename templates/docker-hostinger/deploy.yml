@@ -1,7 +1,8 @@
 name: Deploy (Hostinger)
 
-# Push to main deploys when any commit in the push has a subject starting with
-# "release:" or "fix:" / "fix(scope):" and none contains "[skip deploy]".
+# Push to main (matching paths) deploys unless a commit in the push contains
+# "[skip deploy]" or every commit in the push is a `chore` commit.
+# Version bumps use `release:` so they deploy.
 # See .github/scripts/deploy-gate.sh. CI must pass first.
 # workflow_dispatch skips the subject check, still runs CI, and only works from main.
 on:
@@ -55,7 +56,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -88,7 +89,7 @@ jobs:
       image_tag: ${{ steps.image.outputs.image_tag }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: docker/setup-buildx-action@v3
 
@@ -135,7 +136,7 @@ jobs:
       name: deploy
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Deploy Compose stack
         uses: hostinger/deploy-on-vps@v2
