@@ -32,7 +32,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: {{PROJECT_NAME}}-prod
@@ -48,6 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       skip_deploy: ${{ steps.out.outputs.skip_deploy }}
+      image_prefix: ${{ steps.prefix.outputs.image_prefix }}
     steps:
       - name: Require main
         run: |
@@ -68,58 +68,44 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: bash .github/scripts/deploy-gate.sh >> "$GITHUB_OUTPUT"
 
+      - name: Lowercase image prefix (GHCR requires lowercase)
+        id: prefix
+        run: echo "image_prefix=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/${{ github.event.repository.name }}" >> "$GITHUB_OUTPUT"
+
   validate:
     needs: skip-check
     if: needs.skip-check.outputs.skip_deploy != 'true'
     uses: ./.github/workflows/ci.yml
 
   build-and-push:
-    needs: [skip-check, validate]
+    needs: skip-check
     if: >-
       ${{ !cancelled()
       && needs.skip-check.result == 'success'
-      && needs.skip-check.outputs.skip_deploy != 'true'
-      && needs.validate.result == 'success' }}
-    name: Build and push GHCR image
+      && needs.skip-check.outputs.skip_deploy != 'true' }}
+    name: Build and push candidate image
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
       name: deploy
-    outputs:
-      image_tag: ${{ steps.image.outputs.image_tag }}
-
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
       - uses: docker/setup-buildx-action@v3
-
       - uses: docker/login-action@v3
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Lowercase image ref (GHCR requires lowercase)
-        id: image
-        run: |
-          IMAGE="${{ env.REGISTRY }}/$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')"
-          echo "image_tag=${IMAGE}:${{ github.sha }}" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/metadata-action@v5
-        id: meta
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: |
-            type=sha,prefix=,format=long
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      - uses: docker/build-push-action@v6
+      - name: Build and push candidate
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: ${{ needs.skip-check.outputs.image_prefix }}:candidate-${{ github.sha }}-${{ github.run_id }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
@@ -128,8 +114,12 @@ jobs:
 
   deploy:
     name: Deploy to Hostinger VPS
-    needs: [build-and-push]
-    if: ${{ !cancelled() && needs.build-and-push.result == 'success' }}
+    needs: [skip-check, validate, build-and-push]
+    if: >-
+      ${{ !cancelled()
+      && needs.skip-check.outputs.skip_deploy != 'true'
+      && needs.validate.result == 'success'
+      && needs.build-and-push.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -137,6 +127,18 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote validated image
+        env:
+          IMAGE: ${{ needs.skip-check.outputs.image_prefix }}
+          CANDIDATE: candidate-${{ github.sha }}-${{ github.run_id }}
+        run: docker buildx imagetools create --tag "$IMAGE:${{ github.sha }}" --tag "$IMAGE:latest" "$IMAGE:$CANDIDATE"
 
       - name: Deploy Compose stack
         uses: hostinger/deploy-on-vps@v2
@@ -147,7 +149,7 @@ jobs:
           project-name: {{PROJECT_NAME}}
           docker-compose-path: docker-compose.yml
           environment-variables: |
-            APP_IMAGE=${{ needs.build-and-push.outputs.image_tag }}
+            APP_IMAGE=${{ needs.skip-check.outputs.image_prefix }}:${{ github.sha }}
             NODE_ENV=production
             PORT=${{ vars.PORT || 8080 }}
             HOST_UID=${{ vars.HOST_UID || 0 }}
