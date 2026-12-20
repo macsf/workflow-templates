@@ -40,8 +40,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-        with:
-          version: {{PNPM_VERSION}}
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -49,6 +47,8 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+
+      - run: pnpm format:check
 
       # Only for projects on Prisma + PostgreSQL. Skipped for SQLite or no database.
       - name: Check migrations apply to an empty database
@@ -66,6 +66,12 @@ jobs:
 
       - run: pnpm lint
 
-      - run: pnpm run --if-present test
+      # DB-backed tests read TEST_DATABASE_URL and skip when it is unset, so set it for a PostgreSQL project.
+      - name: Test
+        run: |
+          if grep -q 'provider *= *"postgresql"' prisma/schema.prisma 2>/dev/null; then
+            export TEST_DATABASE_URL='postgresql://postgres:ci_password@127.0.0.1:5432/ci?sslmode=disable'
+          fi
+          pnpm run --if-present test
 
       - run: pnpm build

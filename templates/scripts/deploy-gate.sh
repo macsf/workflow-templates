@@ -6,7 +6,7 @@
 #
 # Every push to main deploys (the workflow's path filter already ignores docs-only pushes), unless any
 # commit in the push (BEFORE_SHA..HEAD_SHA) contains "[skip deploy]" or every commit in the push is
-# a `chore` commit (e.g. `chore: ...` or `chore(scope): ...`). Version bumps use `release:` so they
+# a non-shipping commit (`chore`, `ci`, `docs`, `test` or `build`, e.g. `chore: ...` or `ci(scope): ...`). Version bumps use `release:` so they
 # trigger a deploy. Scanning the whole push, not only the head, keeps a --no-ff merge commit from
 # hiding the marker. Manual runs always deploy.
 set -euo pipefail
@@ -36,8 +36,8 @@ subjects="$(git log --format=%s "${range[@]}")"
 if grep -qiF '[skip deploy]' <<<"$messages"; then
   echo "Skipping deploy: a commit in this push contains [skip deploy]" >&2
   echo "skip_deploy=true"
-elif [ -n "$subjects" ] && ! grep -qvE '^chore(\([^)]*\))?!?:' <<<"$subjects"; then
-  echo "Skipping deploy: all commits in this push are chore commits" >&2
+elif [ -n "$subjects" ] && ! grep -qvE '^(chore|ci|docs|test|build)(\([^)]*\))?!?:' <<<"$subjects"; then
+  echo "Skipping deploy: all commits in this push are chore, ci, docs, test or build commits" >&2
   echo "skip_deploy=true"
 else
   echo "Deploying: push to main" >&2
