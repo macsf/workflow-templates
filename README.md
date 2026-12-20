@@ -75,18 +75,17 @@ App-specific secrets go on the same environment. The VPS must be able to pull GH
 Branch off `main` (`feat/...`, `fix/...`, `chore/...`). Do not commit to `main` directly.
 
 ```
-feat:, fix:, hotfix:, chore:, refactor:, docs:, test:, perf:, style:, release:
+feat:, fix:, hotfix:, chore:, refactor:, docs:, test:, perf:, style:, ci:, build:
 ```
 
-Hostinger deploys on any push to `main` that has at least one non-`chore` commit (`feat`, `fix`, `release`, ...). `chore:` pushes and `[skip deploy]` skip it. `workflow_dispatch` always deploys.
+Hostinger deploys on any push to `main` that has at least one shipping commit (`feat`, `fix`, ...). Pushes made only of `chore`, `ci`, `docs`, `test` or `build` commits, and `[skip deploy]`, skip it. `workflow_dispatch` always deploys.
 
 ### Version bumping
 
 Versions live in `package.json` and are bumped by hand (no `semantic-release`).
 
-- One bump commit per deploy, subject `release: vX.Y.Z`, touching only the version field.
-- Make it on `main` right after merging the feature branch and right before `git push`, so one push triggers one deploy.
-- Use `release:`, not `chore:`: `chore:` is skipped by the deploy gate.
+- Put one bump in the last commit of the branch, never in a separate commit.
+- The last commit is a `feat` or `fix`, so the push deploys. `chore`, `ci`, `docs`, `test` and `build` pushes are skipped and need no bump.
 - Semver: `feat` is minor, `fix` is patch, breaking change is major.
 
 ## Dependabot

@@ -6,8 +6,7 @@
 #
 # Every push to main deploys (the workflow's path filter already ignores docs-only pushes), unless any
 # commit in the push (BEFORE_SHA..HEAD_SHA) contains "[skip deploy]" or every commit in the push is
-# a non-shipping commit (`chore`, `ci`, `docs`, `test` or `build`, e.g. `chore: ...` or `ci(scope): ...`). Version bumps use `release:` so they
-# trigger a deploy. Scanning the whole push, not only the head, keeps a --no-ff merge commit from
+# a non-shipping commit (`chore`, `ci`, `docs`, `test` or `build`, e.g. `chore: ...` or `ci(scope): ...`). Scanning the whole push, not only the head, keeps a --no-ff merge commit from
 # hiding the marker. Manual runs always deploy.
 set -euo pipefail
 
