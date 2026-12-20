@@ -50,7 +50,7 @@ jobs:
 
       - run: pnpm format:check
 
-      # Only for projects on Prisma + PostgreSQL. Skipped for SQLite or no database.
+      # Only for projects on PostgreSQL (Prisma, or raw pg with db/migrations). Skipped for SQLite or no database.
       - name: Check migrations apply to an empty database
         env:
           DATABASE_URL: postgresql://postgres:ci_password@127.0.0.1:5432/ci?sslmode=disable
@@ -61,6 +61,16 @@ jobs:
             pnpm exec prisma migrate deploy | tee second-run.log
             grep -q "No pending migrations to apply" second-run.log
           fi
+          # Raw pg projects keep SQL pairs in db/migrations and apply them with their own runner.
+          if [ -d db/migrations ]; then
+            pnpm db:migrate
+            # Second run must find nothing left to apply
+            pnpm db:migrate | tee second-run.log
+            grep -q "Nothing to apply" second-run.log
+            # Every migration must also revert and apply again
+            node scripts/db-migrate.mjs down --all
+            pnpm db:migrate
+          fi
 
       - run: pnpm typecheck
 
@@ -69,7 +79,7 @@ jobs:
       # DB-backed tests read TEST_DATABASE_URL and skip when it is unset, so set it for a PostgreSQL project.
       - name: Test
         run: |
-          if grep -q 'provider *= *"postgresql"' prisma/schema.prisma 2>/dev/null; then
+          if grep -q 'provider *= *"postgresql"' prisma/schema.prisma 2>/dev/null || [ -d db/migrations ]; then
             export TEST_DATABASE_URL='postgresql://postgres:ci_password@127.0.0.1:5432/ci?sslmode=disable'
           fi
           pnpm run --if-present test
